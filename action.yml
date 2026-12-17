@@ -1,0 +1,104 @@
+name: Funda Property Watch
+description: Run the Funda Scraper Apify Actor and save Dutch property listing rows plus a plain-text digest for new, price-changed, updated or removed listings.
+author: benthepythondev
+branding:
+  icon: home
+  color: green
+inputs:
+  apify_token:
+    description: Apify API token with permission to run Actors.
+    required: true
+  cities:
+    description: Comma-separated Dutch places such as "amsterdam" or "Den Haag, rotterdam".
+    required: false
+    default: amsterdam
+  listing_type:
+    description: "koop for sale listings or huur for rentals."
+    required: false
+    default: koop
+  max_results:
+    description: Maximum listings per city (1 to 1000).
+    required: false
+    default: '25'
+  min_price:
+    description: Lowest asking price in EUR. 0 leaves it unset.
+    required: false
+    default: '0'
+  max_price:
+    description: Highest asking price in EUR. 0 leaves it unset.
+    required: false
+    default: '0'
+  min_bedrooms:
+    description: Minimum bedrooms. 0 leaves it unset.
+    required: false
+    default: '0'
+  keyword_filter:
+    description: Optional comma-separated local include filter on address, city, neighbourhood, postcode, energy label and agent.
+    required: false
+    default: ''
+  exclude_keyword:
+    description: Optional comma-separated local exclude filter on address, city, neighbourhood, postcode, energy label and agent.
+    required: false
+    default: ''
+  state_file:
+    description: JSON file storing seen listing snapshots so later runs report only new, price-changed, updated or removed listings. Leave empty to report every listing as new.
+    required: false
+    default: funda-listings-state.json
+  output_path:
+    description: File path for the JSON array of changed listing rows.
+    required: false
+    default: funda-listings.json
+  digest_path:
+    description: File path for the plain-text digest.
+    required: false
+    default: funda-listings-digest.txt
+outputs:
+  count:
+    description: Number of new, price-changed, updated or removed listing rows returned.
+    value: ${{ steps.run.outputs.count }}
+  new_count:
+    description: Number of listings seen for the first time.
+    value: ${{ steps.run.outputs.new_count }}
+  price_dropped_count:
+    description: Number of listings whose asking price dropped.
+    value: ${{ steps.run.outputs.price_dropped_count }}
+  price_increased_count:
+    description: Number of listings whose asking price increased.
+    value: ${{ steps.run.outputs.price_increased_count }}
+  updated_count:
+    description: Number of listings whose other tracked fields changed.
+    value: ${{ steps.run.outputs.updated_count }}
+  removed_count:
+    description: Number of listings missing from a complete query result.
+    value: ${{ steps.run.outputs.removed_count }}
+  digest:
+    description: Plain-text digest of the changed listings, ready for Slack or email.
+    value: ${{ steps.run.outputs.digest }}
+  output_path:
+    description: Path of the written JSON file.
+    value: ${{ steps.run.outputs.output_path }}
+  digest_path:
+    description: Path of the written digest file.
+    value: ${{ steps.run.outputs.digest_path }}
+runs:
+  using: composite
+  steps:
+    - id: run
+      shell: bash
+      env:
+        APIFY_TOKEN: ${{ inputs.apify_token }}
+        FUNDA_CITIES: ${{ inputs.cities }}
+        FUNDA_LISTING_TYPE: ${{ inputs.listing_type }}
+        FUNDA_MAX_RESULTS: ${{ inputs.max_results }}
+        FUNDA_MIN_PRICE: ${{ inputs.min_price }}
+        FUNDA_MAX_PRICE: ${{ inputs.max_price }}
+        FUNDA_MIN_BEDROOMS: ${{ inputs.min_bedrooms }}
+        FUNDA_KEYWORD_FILTER: ${{ inputs.keyword_filter }}
+        FUNDA_EXCLUDE_KEYWORD: ${{ inputs.exclude_keyword }}
+        FUNDA_STATE_FILE: ${{ inputs.state_file }}
+      run: |
+        python3 "${{ github.action_path }}/scripts/run_funda_watch.py" \
+          --output "${{ inputs.output_path }}" \
+          --digest-output "${{ inputs.digest_path }}" \
+          --state-file "${{ inputs.state_file }}" \
+          --github-output "$GITHUB_OUTPUT"

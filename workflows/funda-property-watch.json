@@ -1,0 +1,331 @@
+{
+  "name": "Watch Funda listings with Slack and Google Sheets",
+  "nodes": [
+    {
+      "name": "Start here",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -700,
+        -320
+      ],
+      "parameters": {
+        "width": 520,
+        "height": 360,
+        "content": "## Daily Funda property watch\n\nRuns the [Funda Scraper - Netherlands Property Data](https://apify.com/benthepythondev/funda-scraper) Actor on a schedule, normalizes every returned Dutch listing, compares it with the previous snapshot, and sends new listings, price drops, price increases, updates and removed listings to Slack plus Google Sheets rows.\n\n**Who it is for:** Dutch property investors, makelaars and estate agent lead teams, proptech builders and housing market analysts watching a city or neighbourhood.\n\n**How it works:** set the cities, buy or rent and price or bedroom filters below, attach an Apify token, run once to seed the snapshot, then activate the schedule. The snapshot lives in n8n workflow static data, so no database is needed.\n\n**Requirements:** an Apify API token and the Header Auth credential named `Authorization: Bearer YOUR_APIFY_TOKEN`. Replace the Slack webhook and Google Sheet placeholders before activating.\n\nCosts come from Apify pay-per-event pricing on the Actor page. On 17 December 2026 the Store page listed the Actor from $2.40 per 1,000 results, and the Free plan charged $0.00005 per run start plus $0.003 per saved listing; a 25-listing run costs about $0.08. Funda's Gebruiksvoorwaarden restrict automated copying and scraping without prior written permission; read the terms and robots.txt linked in the README before you run this in production."
+      }
+    },
+    {
+      "name": "Configure watch",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -130,
+        -290
+      ],
+      "parameters": {
+        "width": 380,
+        "height": 250,
+        "content": "### 1. Configure watch\nEdit **Set watch settings**. `cities` is a comma-separated list of Dutch places such as `amsterdam` or `Den Haag, rotterdam`. `listingType` is `koop` for sale or `huur` for rent. `maxResults` caps listings per city (1 to 1000). `minPrice`, `maxPrice` (EUR) and `minBedrooms` use values above 0 to filter inside the Actor. `keywordFilter` and `excludeKeyword` filter rows locally on address, city, neighbourhood, postcode, energy label and agent. Removals are reported only when every city returned fewer than `maxResults` rows, so a capped run never looks like a sold listing."
+      }
+    },
+    {
+      "name": "Daily schedule",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -440,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Set watch settings",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -180,
+        0
+      ],
+      "parameters": {
+        "mode": "manual",
+        "duplicateItem": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "funda0000001",
+              "name": "cities",
+              "value": "amsterdam",
+              "type": "string"
+            },
+            {
+              "id": "funda0000002",
+              "name": "listingType",
+              "value": "koop",
+              "type": "string"
+            },
+            {
+              "id": "funda0000003",
+              "name": "maxResults",
+              "value": 25,
+              "type": "number"
+            },
+            {
+              "id": "funda0000004",
+              "name": "minPrice",
+              "value": 0,
+              "type": "number"
+            },
+            {
+              "id": "funda0000005",
+              "name": "maxPrice",
+              "value": 0,
+              "type": "number"
+            },
+            {
+              "id": "funda0000006",
+              "name": "minBedrooms",
+              "value": 0,
+              "type": "number"
+            },
+            {
+              "id": "funda0000007",
+              "name": "keywordFilter",
+              "value": "",
+              "type": "string"
+            },
+            {
+              "id": "funda0000008",
+              "name": "excludeKeyword",
+              "value": "",
+              "type": "string"
+            },
+            {
+              "id": "funda0000009",
+              "name": "slackWebhookUrl",
+              "value": "https://hooks.slack.com/services/REPLACE/WITH/YOUR/WEBHOOK",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Authorize Apify",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        100,
+        -290
+      ],
+      "parameters": {
+        "width": 340,
+        "height": 190,
+        "content": "### 2. Authorize Apify\nCreate an **HTTP Request** credential of type **Header Auth** with header name `Authorization` and value `Bearer YOUR_APIFY_TOKEN`. Select it on **Run Funda Scraper**. Never paste a token into the JSON export."
+      }
+    },
+    {
+      "name": "Run Funda Scraper",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        80,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/benthepythondev~funda-scraper/run-sync-get-dataset-items",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ JSON.stringify(Object.assign({ cities: String($json.cities || 'amsterdam').split(/[,\\n;]+/).map((part) => part.trim()).filter(Boolean), listingType: ['huur', 'rent'].includes(String($json.listingType || 'koop').trim().toLowerCase()) ? 'huur' : 'koop', maxResults: Math.max(1, Math.min(1000, Math.trunc(Number($json.maxResults) || 25))) }, Number($json.minPrice) > 0 ? { minPrice: Math.trunc(Number($json.minPrice)) } : {}, Number($json.maxPrice) > 0 ? { maxPrice: Math.trunc(Number($json.maxPrice)) } : {}, Number($json.minBedrooms) > 0 ? { minBedrooms: Math.trunc(Number($json.minBedrooms)) } : {})) }}",
+        "options": {
+          "timeout": 300000
+        }
+      }
+    },
+    {
+      "name": "Detect listing changes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        320,
+        -290
+      ],
+      "parameters": {
+        "width": 420,
+        "height": 250,
+        "content": "### 3. Detect listing changes\nThe Code node removes the Actor `no_results` marker, cleans each listing, applies the local filters and compares it with the stored snapshot. First run reports every returned listing as new; later runs report new listings, price drops, price increases, updates and removals. Removals are reported only when the run returned rows and no watched city hit `maxResults`, so a capped run or an empty response never looks like a sale. Filtered rows stay in the snapshot. If nothing changed it returns no items, so Slack and Sheets are skipped."
+      }
+    },
+    {
+      "name": "Compare listing snapshot",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        300,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const settings = $('Set watch settings').first().json;\nconst input = $input.all().map((item) => item.json);\nconst rows = [];\nfor (const entry of input) {\n  if (Array.isArray(entry)) {\n    for (const row of entry) rows.push(row);\n  } else if (entry && Array.isArray(entry.items)) {\n    for (const row of entry.items) rows.push(row);\n  } else if (entry && Array.isArray(entry.data)) {\n    for (const row of entry.data) rows.push(row);\n  } else if (entry && typeof entry === 'object') {\n    rows.push(entry);\n  }\n}\nconst clean = (value) => value === null || value === undefined ? '' : String(value).trim();\nconst numOf = (value) => {\n  if (value === null || value === undefined || typeof value === 'boolean') return null;\n  const text = String(value).trim();\n  if (!text) return null;\n  const parsed = Number(text);\n  return Number.isFinite(parsed) ? parsed : null;\n};\nconst place = (value) => clean(value).toLowerCase().normalize('NFKD').replace(/[\\u0300-\\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');\nconst splitFilter = (value) => {\n  const parts = Array.isArray(value) ? value : String(value || '').split(',');\n  const out = [];\n  for (const part of parts) {\n    const text = clean(part);\n    if (text && !out.some((item) => item.toLowerCase() === text.toLowerCase())) out.push(text);\n  }\n  return out;\n};\nconst rawCities = (Array.isArray(settings.cities) ? settings.cities : String(settings.cities || '').split(/[,\\n;]+/))\n  .map((part) => clean(part)).filter(Boolean);\nconst cities = rawCities.length ? rawCities : ['amsterdam'];\nconst places = Array.from(new Set(cities.map(place).filter(Boolean))).sort();\nconst listingText = clean(settings.listingType).toLowerCase();\nconst listingType = (listingText === 'huur' || listingText === 'rent') ? 'huur' : 'koop';\nconst rawMax = Number(settings.maxResults);\nconst maxResults = Math.max(1, Math.min(1000, Number.isFinite(rawMax) ? Math.trunc(rawMax) : 25));\nconst minPrice = Math.max(0, Math.min(100000000, Math.trunc(Number(settings.minPrice) || 0)));\nconst maxPrice = Math.max(0, Math.min(100000000, Math.trunc(Number(settings.maxPrice) || 0)));\nconst minBedrooms = Math.max(0, Math.min(50, Math.trunc(Number(settings.minBedrooms) || 0)));\nconst keywordFilters = splitFilter(settings.keywordFilter);\nconst excludeFilters = splitFilter(settings.excludeKeyword);\nconst keywordKey = keywordFilters.map((item) => item.toLowerCase()).sort().join(',');\nconst excludeKey = excludeFilters.map((item) => item.toLowerCase()).sort().join(',');\nconst watchKey = `listing:${listingType}|cities:${places.join(',')}|min:${minPrice}|max:${maxPrice}|beds:${minBedrooms}|kw:${keywordKey}|ex:${excludeKey}`;\nconst scrapedAt = new Date().toISOString();\nconst DETAIL_ID_RE = /\\/detail\\/[^/]+\\/[^/]+\\/[^/]+\\/(\\d+)\\/?/;\nconst SNAPSHOT_FIELDS = ['listing_id', 'url', 'address', 'postcode', 'city', 'neighbourhood', 'district', 'municipality', 'province', 'object_type', 'offering_type', 'construction_type', 'price_eur', 'price_condition', 'bedrooms', 'rooms', 'floor_area_m2', 'plot_area_m2', 'energy_label', 'agent', 'agent_association', 'agent_url', 'publish_date', 'status', 'photo', 'photo_count', 'query', 'source', 'scraped_at', 'watch_key'];\nconst TRACKED_FIELDS = ['address', 'postcode', 'city', 'neighbourhood', 'object_type', 'offering_type', 'price_eur', 'bedrooms', 'rooms', 'floor_area_m2', 'energy_label', 'agent', 'status'];\nconst NUMERIC_FIELDS = ['price_eur', 'bedrooms', 'rooms', 'floor_area_m2', 'plot_area_m2', 'photo_count'];\nconst canonicalUrl = (rawUrl) => {\n  let text = clean(rawUrl).replace(/#.*$/, '').replace(/\\?.*$/, '');\n  return text ? text.replace(/\\/+$/, '') + '/' : '';\n};\nconst listingIdOf = (raw, canonical) => {\n  const direct = clean(raw.id);\n  if (direct) return direct;\n  const match = canonical.match(DETAIL_ID_RE);\n  if (match) return match[1];\n  const slug = canonical.replace(/^https?:\\/\\//, '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 120);\n  return slug || clean(raw.url);\n};\nconst validRaw = rows.filter((raw) => raw && typeof raw === 'object' && raw.status !== 'no_results' && clean(raw.url));\nconst rawCount = validRaw.length;\nconst rawIds = new Set();\nconst allListings = [];\nconst seenRaw = new Set();\nfor (const raw of validRaw) {\n  const url = canonicalUrl(raw.url);\n  const listingId = listingIdOf(raw, url);\n  if (!listingId) continue;\n  rawIds.add(listingId);\n  if (seenRaw.has(listingId)) continue;\n  seenRaw.add(listingId);\n  const bedrooms = numOf(raw.bedrooms);\n  const rooms = numOf(raw.rooms);\n  allListings.push({\n    listing_id: listingId,\n    url,\n    address: clean(raw.address),\n    postcode: clean(raw.postcode).toUpperCase(),\n    city: clean(raw.city),\n    neighbourhood: clean(raw.neighbourhood),\n    district: clean(raw.district),\n    municipality: clean(raw.municipality),\n    province: clean(raw.province),\n    object_type: clean(raw.object_type),\n    offering_type: clean(raw.offering_type),\n    construction_type: clean(raw.construction_type),\n    price_eur: numOf(raw.price),\n    price_condition: clean(raw.price_condition),\n    bedrooms: bedrooms === null ? null : Math.trunc(bedrooms),\n    rooms: rooms === null ? null : Math.trunc(rooms),\n    floor_area_m2: numOf(raw.floor_area_m2),\n    plot_area_m2: numOf(raw.plot_area_m2),\n    energy_label: clean(raw.energy_label),\n    agent: clean(raw.agent),\n    agent_association: clean(raw.agent_association),\n    agent_url: clean(raw.agent_url),\n    publish_date: clean(raw.publish_date),\n    status: clean(raw.status),\n    photo: clean(raw.photo),\n    photo_count: Math.trunc(numOf(raw.photo_count) || 0),\n    query: clean(raw.query),\n    source: 'funda',\n    scraped_at: scrapedAt,\n    watch_key: watchKey,\n  });\n}\nconst haystackOf = (row) => [row.address, row.city, row.neighbourhood, row.district, row.municipality, row.province, row.postcode, row.object_type, row.offering_type, row.construction_type, row.energy_label, row.agent, row.status].map(clean).join(' ').toLowerCase();\nconst matchesFilters = (row) => {\n  const haystack = haystackOf(row);\n  if (keywordFilters.length && !keywordFilters.some((token) => haystack.includes(token.toLowerCase()))) return false;\n  if (excludeFilters.length && excludeFilters.some((token) => haystack.includes(token.toLowerCase()))) return false;\n  return true;\n};\nconst candidates = allListings.filter(matchesFilters);\ncandidates.sort((a, b) => (a.city.toLowerCase().localeCompare(b.city.toLowerCase())) || (a.address.toLowerCase().localeCompare(b.address.toLowerCase())) || a.listing_id.localeCompare(b.listing_id));\nconst cityCounts = {};\nfor (const raw of validRaw) {\n  const cityKey = place(raw.query) || place(raw.city);\n  if (cityKey) cityCounts[cityKey] = (cityCounts[cityKey] || 0) + 1;\n}\nlet complete = rawCount > 0;\nif (complete) {\n  if (places.some((cityKey) => (cityCounts[cityKey] || 0) >= maxResults)) complete = false;\n  if (rawCount >= maxResults * Math.max(1, places.length)) complete = false;\n}\nconst fieldValue = (field, row) => {\n  const value = row[field];\n  if (value === null || value === undefined) return '';\n  if (typeof value === 'boolean') return value ? 'true' : 'false';\n  if (typeof value === 'number') return Number.isInteger(value) ? String(value) : String(value);\n  return clean(value);\n};\nconst snapshotOf = (row, watchValue) => {\n  const snap = {};\n  for (const field of SNAPSHOT_FIELDS) {\n    if (field === 'watch_key' || field === 'first_seen' || field === 'last_seen') continue;\n    if (NUMERIC_FIELDS.includes(field)) snap[field] = numOf(row[field]);\n    else if (field === 'photo_count') snap[field] = Math.trunc(Number(row[field]) || 0);\n    else snap[field] = clean(row[field]);\n  }\n  snap.watch_key = clean(watchValue) || clean(row.watch_key);\n  snap.first_seen = clean(row.first_seen) || clean(row.scraped_at);\n  snap.last_seen = clean(row.last_seen) || clean(row.scraped_at);\n  return snap;\n};\nconst staticData = $getWorkflowStaticData('global');\nconst allScopes = staticData.fundaListingsSeen && typeof staticData.fundaListingsSeen === 'object' && !Array.isArray(staticData.fundaListingsSeen) ? staticData.fundaListingsSeen : {};\nconst previous = allScopes[watchKey] && typeof allScopes[watchKey] === 'object' && !Array.isArray(allScopes[watchKey]) ? allScopes[watchKey] : {};\nconst nextScope = { ...previous };\nconst changes = [];\nfor (const row of candidates) {\n  const listingId = row.listing_id;\n  const prev = previous[listingId];\n  if (!prev || typeof prev !== 'object') {\n    changes.push({ ...row, change_type: 'new', changed_fields: '', previous: {}, previous_price_eur: null, price_change_eur: null, first_seen: scrapedAt, last_seen: scrapedAt, watch_key: watchKey });\n    nextScope[listingId] = snapshotOf({ ...row, first_seen: scrapedAt, last_seen: scrapedAt }, watchKey);\n    continue;\n  }\n  const changed = [];\n  const previousValues = {};\n  for (const field of TRACKED_FIELDS) {\n    if (fieldValue(field, prev) !== fieldValue(field, row)) {\n      changed.push(field);\n      previousValues[field] = field in prev ? prev[field] : '';\n    }\n  }\n  const firstSeen = clean(prev.first_seen) || scrapedAt;\n  if (!changed.length) {\n    const snap = snapshotOf(prev, watchKey);\n    snap.first_seen = firstSeen;\n    snap.last_seen = scrapedAt;\n    nextScope[listingId] = snap;\n    continue;\n  }\n  let changeType = 'updated';\n  const previousPrice = numOf(prev.price_eur);\n  const currentPrice = numOf(row.price_eur);\n  let priceChange = null;\n  if (changed.includes('price_eur') && previousPrice !== null && currentPrice !== null) {\n    priceChange = currentPrice - previousPrice;\n    if (currentPrice < previousPrice) changeType = 'price_dropped';\n    else if (currentPrice > previousPrice) changeType = 'price_increased';\n  }\n  changes.push({ ...row, change_type: changeType, changed_fields: changed.join(', '), previous: previousValues, previous_price_eur: priceChange === null ? null : previousPrice, price_change_eur: priceChange, first_seen: firstSeen, last_seen: scrapedAt, watch_key: watchKey });\n  const snap = snapshotOf(row, watchKey);\n  snap.first_seen = firstSeen;\n  snap.last_seen = scrapedAt;\n  nextScope[listingId] = snap;\n}\nif (rawCount > 0 && complete) {\n  for (const listingId of Object.keys(previous)) {\n    if (rawIds.has(listingId)) continue;\n    const prev = previous[listingId];\n    if (!prev || typeof prev !== 'object') continue;\n    const snap = snapshotOf(prev, watchKey);\n    const change = {};\n    for (const field of SNAPSHOT_FIELDS) change[field] = snap[field] === undefined ? '' : snap[field];\n    change.change_type = 'removed';\n    change.changed_fields = '';\n    change.previous = snap;\n    change.previous_price_eur = null;\n    change.price_change_eur = null;\n    change.first_seen = clean(prev.first_seen);\n    change.last_seen = clean(prev.last_seen);\n    change.watch_key = watchKey;\n    changes.push(change);\n    delete nextScope[listingId];\n  }\n}\nstaticData.fundaListingsSeen = { ...allScopes, [watchKey]: nextScope };\nif (!changes.length) return [];\nconst order = { new: 0, price_dropped: 1, price_increased: 2, updated: 3, removed: 4 };\nchanges.sort((a, b) => ((order[a.change_type] ?? 9) - (order[b.change_type] ?? 9))\n  || clean(a.city).toLowerCase().localeCompare(clean(b.city).toLowerCase())\n  || clean(a.address).toLowerCase().localeCompare(clean(b.address).toLowerCase())\n  || clean(a.listing_id).localeCompare(clean(b.listing_id)));\nconst counts = { new: 0, price_dropped: 0, price_increased: 0, updated: 0, removed: 0 };\nfor (const change of changes) counts[change.change_type] = (counts[change.change_type] || 0) + 1;\nconst countLabel = (kind, count) => {\n  if (kind === 'price_dropped') return count === 1 ? '1 price drop' : `${count} price drops`;\n  if (kind === 'price_increased') return count === 1 ? '1 price increase' : `${count} price increases`;\n  return `${count} ${kind}`;\n};\nconst parts = [];\nfor (const label of ['new', 'price_dropped', 'price_increased', 'updated', 'removed']) if (counts[label]) parts.push(countLabel(label, counts[label]));\nconst subject = `Funda listing update: ${parts.join(', ')}`;\nconst formatInt = (n) => String(Math.round(Math.abs(n))).replace(/\\B(?=(\\d{3})+(?!\\d))/g, ',');\nconst formatEur = (n) => n === null || n === undefined || !Number.isFinite(Number(n)) ? '' : `€ ${Number(n) < 0 ? '-' : ''}${formatInt(Number(n))}`;\nconst lines = changes.map((change, index) => {\n  let status = clean(change.change_type) || 'change';\n  const changed = String(change.changed_fields || '').split(',').map((part) => part.trim()).filter(Boolean);\n  const previousValues = change.previous && typeof change.previous === 'object' ? change.previous : {};\n  const extras = changed.filter((field) => field !== 'price_eur');\n  if (status === 'updated' && changed.length) {\n    status = 'updated: ' + changed.map((field) => `${field} ${clean(previousValues[field]) || '(empty)'} -> ${fieldValue(field, change) || '(empty)'}`).join(', ');\n  } else if (extras.length) {\n    status = `${status}: ` + extras.map((field) => `${field} ${clean(previousValues[field]) || '(empty)'} -> ${fieldValue(field, change) || '(empty)'}`).join(', ');\n  }\n  const placeText = [clean(change.address) || `Listing ${clean(change.listing_id)}`, clean(change.city)].filter(Boolean).join(', ');\n  const previousPrice = numOf(change.previous_price_eur);\n  const currentPrice = numOf(change.price_eur);\n  const baseType = status.split(':')[0];\n  let priceText = 'price not listed';\n  if ((baseType === 'price_dropped' || baseType === 'price_increased') && previousPrice !== null && currentPrice !== null) {\n    const delta = currentPrice - previousPrice;\n    priceText = `price: ${formatEur(previousPrice)} -> ${formatEur(currentPrice)} (${delta < 0 ? '-' : '+'}${formatEur(Math.abs(delta))})`;\n  } else if (currentPrice !== null) {\n    priceText = `asking ${formatEur(currentPrice)}` + (clean(change.price_condition) ? ` ${clean(change.price_condition)}` : '');\n  }\n  const meta = [priceText];\n  if (change.bedrooms !== null && change.bedrooms !== undefined && change.bedrooms !== '') meta.push(`${Math.trunc(Number(change.bedrooms) || 0)} bed`);\n  if (change.floor_area_m2 !== null && change.floor_area_m2 !== undefined && change.floor_area_m2 !== '') {\n    meta.push(`${numOf(change.floor_area_m2)} m²`);\n    if (currentPrice !== null && numOf(change.floor_area_m2)) meta.push(`${formatEur(Math.round(currentPrice / numOf(change.floor_area_m2)))}/m²`);\n  }\n  if (clean(change.energy_label)) meta.push(`energy ${clean(change.energy_label)}`);\n  if (clean(change.object_type)) meta.push(clean(change.object_type));\n  if (clean(change.offering_type)) meta.push(clean(change.offering_type));\n  if (clean(change.postcode)) meta.push(clean(change.postcode));\n  const block = [`${index + 1}. ${placeText} (${status})`, meta.join(' | ')];\n  if (clean(change.agent)) {\n    const association = clean(change.agent_association);\n    const agentUrl = clean(change.agent_url);\n    block.push(`Agent: ${clean(change.agent)}` + (association ? ` (${association})` : '') + (agentUrl ? ` ${agentUrl}` : ''));\n  }\n  if (clean(change.url)) block.push(`Listing: ${clean(change.url)}`);\n  return block.join('\\n');\n});\nconst digest = `${subject}\\n\\n${lines.join('\\n\\n')}\\n\\nPowered by https://apify.com/benthepythondev/funda-scraper`;\nreturn [{ json: { count: changes.length, new_count: counts.new, price_dropped_count: counts.price_dropped, price_increased_count: counts.price_increased, updated_count: counts.updated, removed_count: counts.removed, subject, digest, slackWebhookUrl: settings.slackWebhookUrl, watch_key: watchKey, changes } }];"
+      }
+    },
+    {
+      "name": "Send Slack digest",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        560,
+        -100
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.slackWebhookUrl }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"text\": {{ JSON.stringify($json.subject + '\\n\\n' + $json.digest) }}\n}",
+        "options": {
+          "timeout": 15000
+        }
+      }
+    },
+    {
+      "name": "Split listing rows",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        560,
+        120
+      ],
+      "parameters": {
+        "fieldToSplitOut": "changes",
+        "options": {}
+      }
+    },
+    {
+      "name": "Append to Google Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        800,
+        120
+      ],
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Funda Listings"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {}
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Deliver the digest",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        560,
+        300
+      ],
+      "parameters": {
+        "width": 460,
+        "height": 150,
+        "content": "### 4. Deliver the digest\nReplace the Slack webhook URL in **Set watch settings** and the Google Sheet ID on **Append to Google Sheets**. Both destinations receive the same new, price-changed, updated or removed listings; disable either node if you only need one."
+      }
+    }
+  ],
+  "connections": {
+    "Daily schedule": {
+      "main": [
+        [
+          {
+            "node": "Set watch settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set watch settings": {
+      "main": [
+        [
+          {
+            "node": "Run Funda Scraper",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run Funda Scraper": {
+      "main": [
+        [
+          {
+            "node": "Compare listing snapshot",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compare listing snapshot": {
+      "main": [
+        [
+          {
+            "node": "Send Slack digest",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Split listing rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split listing rows": {
+      "main": [
+        [
+          {
+            "node": "Append to Google Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "funda-property-watch-v1",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

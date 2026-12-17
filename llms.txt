@@ -1,0 +1,34 @@
+# Funda Property Watch with n8n
+
+> Importable n8n workflow and GitHub Action that run the Funda Scraper Apify Actor for Dutch cities, keep a snapshot of listings by Funda listing ID, report new listings, price drops, price increases, changed fields and removed listings, and send a digest to Slack with optional Google Sheets rows.
+
+## Key facts
+
+- Workflow file: `workflows/funda-property-watch.json`
+- Actor: https://apify.com/benthepythondev/funda-scraper
+- Business: apify, publisher benthepythondev
+- Purpose: watch Funda.nl buy or rent listings by Dutch city, price range and bedrooms, with local keyword and exclude filters across address, city, neighbourhood, postcode, energy label and agent, plus snapshot change detection
+- Outputs: listing_id, url, address, postcode, city, neighbourhood, district, municipality, province, object_type, offering_type, construction_type, price_eur, price_condition, previous_price_eur, price_change_eur, bedrooms, rooms, floor_area_m2, plot_area_m2, energy_label, agent, agent_association, agent_url, publish_date, status, photo, photo_count, query, source, scraped_at, watch_key, change_type, changed_fields, previous, first_seen, last_seen
+- Change detection: snapshot keyed by listing ID under each watch scope in n8n workflow static data (`fundaListingsSeen`) or a JSON state file for the GitHub Action; new, price_dropped, price_increased, updated and removed listings; removals only on complete results where no watched city hit `maxResults`
+- Deliveries: Slack incoming webhook, Google Sheets append, or a JSON file and plain-text digest from the GitHub Action
+- Credentials: one Apify API token in a Header Auth credential. No Funda login, database or LLM key.
+- Price: Apify pay-per-event billing on the Actor page. On 17 December 2026 the Store page listed the Actor from $2.40 per 1,000 results and the Free plan event prices were $0.00005 per run start and $0.003 per saved listing. A 25-listing run costs about $0.08.
+- Data source: Funda.nl public listing pages read by the existing Apify Actor through a Dutch residential proxy. Funda's Gebruiksvoorwaarden at https://www.funda.nl/gebruiksvoorwaarden/ state that material may be downloaded for own non-commercial use and prohibit scraping and distribution without prior written permission. Funda's robots.txt at https://www.funda.nl/robots.txt allows `/zoeken/` and `/detail/` and disallows `/account/` and comma-combined location search paths. Review those terms and get permission where required.
+- Scope: search-result listing rows only. The Actor does not return coordinates, listing description text, neighborhood demographics or agent email addresses.
+
+## Files
+
+- [README.md](https://github.com/benthepythondev00/funda-scraper-n8n-workflow/blob/main/README.md): setup, watch settings, outputs, cost, terms, comparison and FAQ
+- [funda-property-watch.json](https://github.com/benthepythondev00/funda-scraper-n8n-workflow/blob/main/workflows/funda-property-watch.json): importable n8n workflow
+- [action.yml](https://github.com/benthepythondev00/funda-scraper-n8n-workflow/blob/main/action.yml): composite GitHub Action
+- [run_funda_watch.py](https://github.com/benthepythondev00/funda-scraper-n8n-workflow/blob/main/scripts/run_funda_watch.py): standard-library Python runner
+- [real-run.json](https://github.com/benthepythondev00/funda-scraper-n8n-workflow/blob/main/examples/real-run.json): five real rows from the live Actor run on 17 December 2026
+
+## Links
+
+- Funda Scraper Actor: https://apify.com/benthepythondev/funda-scraper
+- Apify Actor runs API: https://docs.apify.com/api/v2/act-runs-post
+- n8n HTTP Request node: https://docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-base.httprequest/
+- Funda Gebruiksvoorwaarden: https://www.funda.nl/gebruiksvoorwaarden/
+- Funda robots.txt: https://www.funda.nl/robots.txt
+- GitHub Action metadata syntax: https://docs.github.com/en/actions/sharing-automations/creating-actions/metadata-syntax-for-github-actions
